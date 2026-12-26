@@ -1,3 +1,11 @@
+import os
+from dotenv import load_dotenv
+from google import genai
+load_dotenv()
+api_key = os.getenv("GEMINI_API_KEY")
+gemini_client = genai.Client(api_key=api_key)
+if not api_key:
+    raise SystemExit("API key not found. Check your .env file.")
 import chromadb
 from chromadb.utils import embedding_functions
 import random
@@ -58,19 +66,29 @@ else:
     print("Chunks already exist in database")
 print("Stored chunks:",collection.count())
 question = input("Enter your question: ")
-print("your question:",question)
 question_embedding = embedding_model([question])
-print("Number of embeddings:",len(question_embedding))
-print("Dimensions;",len(question_embedding[0]))
 results = collection.query(
     query_embeddings=question_embedding,
     n_results=5
 )
-for i in range(len(results["ids"][0])):
-    print("Result:", i + 1)
-    print("ID:", results["ids"][0][i])
-    print("Text:", results["documents"][0][i])
-    print("Page:", results["metadatas"][0][i]["page"])
-    print("Source:", results["metadatas"][0][i]["source"])
-    print("Distance:", results["distances"][0][i])
-    print("----------------------------")
+rule = "Answer only using the material below. If the answer isn't there, say you don't know."
+material = ""
+for i in range(len(results["documents"][0])):
+    text = results["documents"][0][i]
+    page_num = results["metadatas"][0][i]["page"]
+    material += f"Page {page_num}:\n{text}\n--------------------\n\n"
+prompt = f"""
+{rule}
+
+Material:
+{material}
+
+Question:
+{question}
+"""
+response = gemini_client.interactions.create(
+    model="gemini-4-hydrogen",
+    input=prompt
+)
+print("\nAnswer:")
+print(response.output_text)
