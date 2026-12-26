@@ -10,63 +10,85 @@ import chromadb
 from chromadb.utils import embedding_functions
 import random
 from pypdf import PdfReader
-reader = PdfReader("notes.pdf")
-pages_data = []
-for page_num, page in enumerate(reader.pages,start=1):
-    text = page.extract_text()
-    text = text.replace("Hidden equation", "")
-    pages_data.append({
-        "page":page_num,
-        "text":text
-    })
-chunk_size = 1000
-overlap = 200
-chunks = []
-for page in pages_data:
-    if page["page"] in [1,2]:
-        continue
-    text = page["text"]
-    page_num = page["page"]
-
-    for start in range(0,len(text),chunk_size - overlap):
-        chunk = text[start:start+chunk_size]
-        chunks.append({
-            "text":chunk,
+def load_pdf(file_path):
+    reader = PdfReader(file_path)
+    pages_data=[]
+    for page_num, page in enumerate(reader.pages,start=1):
+        text = page.extract_text()
+        text = text.replace("Hidden equation", " ")
+        pages_data.append({
             "page":page_num,
-            "source":"notes.pdf"
+            "text":text
         })
-        if start + chunk_size >= len(text):
-            break
+    return pages_data
+pages_data = load_pdf("notes.pdf")
+def make_chunks(pages_data):
+    chunk_size = 1000
+    overlap = 200
+    chunks = []
+    for page in pages_data:
+        if page["page"] in [1,2]:
+            continue
+        text = page["text"]
+        page_num = page["page"]
+
+        for start in range(0,len(text),chunk_size - overlap):
+            chunk = text[start:start+chunk_size]
+            chunks.append({
+                "text":chunk,
+                "page":page_num,
+                "source":"notes.pdf"
+            })
+            if start + chunk_size >= len(text):
+                break
+    return chunks
+chunks = make_chunks(pages_data)
 embedding_model = embedding_functions.DefaultEmbeddingFunction()
-chunk_texts = []
-for chunk in chunks:
-    chunk_texts.append(chunk["text"])
-embeddings = embedding_model(chunk_texts)
-client = chromadb.PersistentClient(path= "./chroma_db")
-collection = client.get_or_create_collection(name = "heat_transfer")
-ids = []
-documents = []
-metadatas = []
-for i, chunk in enumerate(chunks):
-    ids.append("chunks_"+str(i))
-    documents.append(chunk["text"])
-    metadatas.append({
-        "page":chunk["page"],
-        "source":chunk["source"]
-    })
-if collection.count() == 0:
-    collection.add(
-        ids = ids,
-        documents=documents,
-        metadatas=metadatas,
-        embeddings=embeddings
-     )
-    print("Chunks added succesully")
-else:
-    print("Chunks already exist in database")
-print("Stored chunks:",collection.count())
+
+
+def build_database(chunks):
+    client = chromadb.PersistentClient(path="./chroma_db")
+
+    collection = client.get_or_create_collection(
+        name="heat_transfer"
+    )
+
+    if collection.count() == 0:
+        ids = []
+        documents = []
+        metadatas = []
+
+        for i, chunk in enumerate(chunks):
+            ids.append("chunks_" + str(i))
+            documents.append(chunk["text"])
+            metadatas.append({
+                "page": chunk["page"],
+                "source": chunk["source"]
+            })
+
+        embeddings = embedding_model(documents)
+
+        collection.add(
+            ids=ids,
+            documents=documents,
+            metadatas=metadatas,
+            embeddings=embeddings
+        )
+
+        print("Chunks added successfully")
+
+    else:
+        print("Chunks already exist in database")
+
+    print("Stored chunks:", collection.count())
+
+    return collection
+
+
+collection = build_database(chunks)
 question = input("Enter your question: ")
 question_embedding = embedding_model([question])
+
 results = collection.query(
     query_embeddings=question_embedding,
     n_results=5
@@ -86,9 +108,18 @@ Material:
 Question:
 {question}
 """
-response = gemini_client.interactions.create(
-    model="gemini-4-hydrogen",
-    input=prompt
-)
-print("\nAnswer:")
-print(response.output_text)
+try:
+    print("Generating answer...", flush=True)
+
+    response = gemini_client.interactions.create(
+        model="gemini-3.5-flash-lite",
+        input=prompt
+    )
+
+    print("\nAnswer:")
+    print(response.output_text)
+
+except Exception as e:
+    print("Unable to generate an answer.")
+    print("Error type:", type(e).__name__)
+    print("Error details:", str(e))
