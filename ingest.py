@@ -28,8 +28,7 @@ def make_chunks(pages_data):
     chunks = []
 
     for page in pages_data:
-        if page["page"] in [1, 2]:
-            continue
+        
 
         text = page["text"]
         page_num = page["page"]
