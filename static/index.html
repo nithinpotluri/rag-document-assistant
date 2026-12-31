@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Heat Transfer Lab Assistant</title>
+    <style>
+    body { font-family: Arial, sans-serif; max-width: 800px; margin: 60px auto; padding: 20px; background: #f5f5f5; }
+    h1 { text-align: center; color: #333; }
+    input { width: 75%; padding: 12px; font-size: 16px; }
+    button { padding: 12px 20px; background: #2563eb; color: white; border: none; cursor: pointer; }
+    #answer { margin-top: 25px; padding: 15px; background: white; border-radius: 8px; white-space: pre-wrap; }
+    #sources { margin-top: 10px; font-size: 14px; color: #666; }
+</style>
+</head>
+<body>
+    <h1>Heat Transfer Lab Assistant</h1>
+
+    <input type="text" id="question" placeholder="Enter your question">
+
+    <button id="askBtn">Ask</button>
+
+    <div id="answer"></div>
+
+    <div id="sources"></div>
+    <script>
+    const question = document.getElementById("question");
+    const askBtn = document.getElementById("askBtn");
+    const answer = document.getElementById("answer");
+    const sources = document.getElementById("sources");
+
+    askBtn.addEventListener("click", async function() {
+        const text = question.value.trim();
+
+        if (text === "") {
+            return;
+        }
+
+        answer.textContent = "Thinking...";
+        sources.textContent = "";
+        askBtn.disabled = true;
+
+        try {
+            const response = await fetch("/ask", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({question: text})
+            });
+
+            if (!response.ok) {
+                throw new Error("Request failed");
+            }
+
+            const data = await response.json();
+
+            answer.textContent = data.answer;
+            if (data.answer.trim().toLowerCase().startsWith("i don't know")) {
+    sources.textContent = "";
+} else {
+    sources.textContent = "Retrieved pages: " + data.sources.join(", ");
+}
+
+        } catch (error) {
+            answer.textContent = "Something went wrong. Try again.";
+
+        } finally {
+            askBtn.disabled = false;
+        }
+    });
+</script>
+</body>
+</html>
