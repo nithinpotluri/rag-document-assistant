@@ -1,0 +1,8 @@
+venv/
+__pycache__/
+*.pyc
+.env
+.git/
+chroma_db/
+screenshots/
+stage1_read_pdf.py
